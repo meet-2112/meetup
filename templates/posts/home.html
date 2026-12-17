@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Home Feed{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;max-width:960px;margin:0 auto">
+
+  <!-- Feed -->
+  <div>
+    <!-- Story Bar (Suggested Users) -->
+    <div class="card" style="margin-bottom:20px;overflow-x:auto">
+      <div style="display:flex;gap:16px;padding:16px;min-width:max-content">
+        <a href="{% url 'create_post' %}" style="display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none">
+          <div style="width:56px;height:56px;border-radius:50%;background:var(--gradient-primary);display:flex;align-items:center;justify-content:center;font-size:24px">➕</div>
+          <span style="font-size:11px;color:var(--text-muted)">New Post</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Posts Feed -->
+    {% if posts %}
+      {% for post in posts %}
+      <article class="post-card" id="post-{{ post.pk }}">
+        <!-- Header -->
+        <div class="post-header">
+          <a href="{% url 'profile' username=post.author.username %}">
+            <img src="{{ post.author.get_avatar_url }}" alt="{{ post.author.username }}"
+                 class="avatar avatar-md avatar-ring">
+          </a>
+          <div class="post-author-info">
+            <a href="{% url 'profile' username=post.author.username %}" class="post-author-name">
+              {{ post.author.get_display_name }}
+            </a>
+            <div class="post-date">@{{ post.author.username }} · {{ post.created_at|timesince }} ago</div>
+          </div>
+          {% if post.author == request.user %}
+          <button class="btn btn-ghost btn-sm" onclick="deletePost({{ post.pk }})">🗑️</button>
+          {% endif %}
+        </div>
+
+        <!-- Image -->
+        <div class="post-image-wrapper">
+          <a href="{% url 'post_detail' pk=post.pk %}">
+            <img src="{{ post.image.url }}" alt="Post image" class="post-image" loading="lazy">
+          </a>
+        </div>
+
+        <!-- Actions -->
+        <div class="post-actions">
+          <button class="post-action-btn {% if post.user_has_liked %}liked{% endif %}"
+                  id="like-btn-{{ post.pk }}"
+                  onclick="toggleLike({{ post.pk }}, this)">
+            {% if post.user_has_liked %}❤️{% else %}🤍{% endif %}
+            <span id="like-count-{{ post.pk }}">{{ post.get_likes_count }}</span>
+          </button>
+          <button class="post-action-btn" onclick="focusComment({{ post.pk }})">
+            💬 <span>{{ post.get_comments_count }}</span>
+          </button>
+          <a href="{% url 'post_detail' pk=post.pk %}" class="post-action-btn">🔗 View</a>
+        </div>
+
+        <!-- Caption -->
+        {% if post.caption %}
+        <div class="post-caption">
+          <a href="{% url 'profile' username=post.author.username %}" class="author">{{ post.author.get_display_name }}</a>
+          {{ post.caption|truncatechars:150 }}
+        </div>
+        {% endif %}
+
+        <!-- Comments Preview -->
+        <div class="comments-section">
+          {% for comment in post.comments.all|slice:":2" %}
+          <div class="comment-item">
+            <img src="{{ comment.author.get_avatar_url }}" class="avatar avatar-xs">
+            <div class="comment-content">
+              <span class="comment-author">{{ comment.author.get_display_name }}</span>
+              <span class="comment-text">{{ comment.text }}</span>
+            </div>
+          </div>
+          {% endfor %}
+
+          <!-- Add Comment -->
+          <form class="comment-form" onsubmit="submitComment(event, {{ post.pk }})">
+            {% csrf_token %}
+            <img src="{{ request.user.get_avatar_url }}" class="avatar avatar-xs">
+            <input type="text" class="comment-input" id="comment-input-{{ post.pk }}"
+                   placeholder="Add a comment..." maxlength="1000">
+            <button type="submit" class="btn btn-primary btn-sm">Post</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+
+      <!-- Pagination -->
+      {% if posts.has_other_pages %}
+      <div style="display:flex;justify-content:center;gap:10px;margin-top:20px">
+        {% if posts.has_previous %}
+          <a href="?page={{ posts.previous_page_number }}" class="btn btn-ghost btn-sm">← Previous</a>
+        {% endif %}
+        <span style="padding:8px 16px;color:var(--text-muted);font-size:14px">
+          Page {{ posts.number }} of {{ posts.paginator.num_pages }}
+        </span>
+        {% if posts.has_next %}
+          <a href="?page={{ posts.next_page_number }}" class="btn btn-primary btn-sm">Next →</a>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    {% else %}
+      <div class="empty-state card">
+        <div class="card-body">
+          <div class="empty-state-icon">📷</div>
+          <div class="empty-state-title">Your feed is empty</div>
+          <div class="empty-state-text">Follow some people or create your first post!</div>
+          <div style="display:flex;gap:10px;justify-content:center;margin-top:16px">
+            <a href="{% url 'explore' %}" class="btn btn-secondary btn-sm">🔍 Explore People</a>
+            <a href="{% url 'create_post' %}" class="btn btn-primary btn-sm">📸 Create Post</a>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Right Sidebar -->
+  <aside style="display:flex;flex-direction:column;gap:16px">
+    <!-- Current User -->
+    <div class="card">
+      <div class="card-body">
+        <div style="display:flex;align-items:center;gap:12px">
+          <a href="{% url 'profile' username=request.user.username %}">
+            <img src="{{ request.user.get_avatar_url }}" class="avatar avatar-md avatar-ring">
+          </a>
+          <div>
+            <a href="{% url 'profile' username=request.user.username %}"
+               style="font-size:15px;font-weight:600;color:var(--text-primary);text-decoration:none">
+              {{ request.user.get_display_name }}
+            </a>
+            <div style="font-size:13px;color:var(--text-muted)">@{{ request.user.username }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Discover People -->
+    <div class="card">
+      <div class="card-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+          <h3 style="font-size:14px;font-weight:700;color:var(--text-secondary)">SUGGESTIONS</h3>
+          <a href="{% url 'explore' %}" style="font-size:12px;color:var(--primary-light)">See All</a>
+        </div>
+        <!-- Suggested users will be injected by JS -->
+        <div id="suggestions-list"></div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+// ===================== Like Toggle =====================
+async function toggleLike(postId, btn) {
+  try {
+    const r = await csrfFetch(`/posts/${postId}/like/`, {method: 'POST'});
+    const data = await r.json();
+    const countEl = document.getElementById(`like-count-${postId}`);
+    if (data.liked) {
+      btn.innerHTML = `❤️ <span id="like-count-${postId}">${data.likes_count}</span>`;
+      btn.classList.add('liked');
+    } else {
+      btn.innerHTML = `🤍 <span id="like-count-${postId}">${data.likes_count}</span>`;
+      btn.classList.remove('liked');
+    }
+  } catch {
+    showToast('Error', 'Could not update like', 'error');
+  }
+}
+
+// ===================== Submit Comment =====================
+async function submitComment(e, postId) {
+  e.preventDefault();
+  const input = document.getElementById(`comment-input-${postId}`);
+  const text = input.value.trim();
+  if (!text) return;
+
+  try {
+    const r = await csrfFetch(`/posts/${postId}/comment/`, {
+      method: 'POST',
+      body: JSON.stringify({text}),
+    });
+    const data = await r.json();
+    if (data.success) {
+      const c = data.comment;
+      const form = e.target;
+      const div = document.createElement('div');
+      div.className = 'comment-item';
+      div.innerHTML = `
+        <img src="${c.author_avatar}" class="avatar avatar-xs">
+        <div class="comment-content">
+          <span class="comment-author">${c.author}</span>
+          <span class="comment-text">${c.text}</span>
+        </div>`;
+      form.before(div);
+      input.value = '';
+    }
+  } catch {
+    showToast('Error', 'Could not post comment', 'error');
+  }
+}
+
+// Form data fix for comment
+document.querySelectorAll('.comment-form').forEach(form => {
+  form.addEventListener('submit', async function(e) {
+    const postId = e.target.querySelector('.comment-input').id.split('-')[2];
+    const input = document.getElementById(`comment-input-${postId}`);
+    const text = input.value.trim();
+    if (!text) { e.preventDefault(); return; }
+    e.preventDefault();
+    try {
+      const formData = new FormData();
+      formData.append('text', text);
+      const r = await fetch(`/posts/${postId}/comment/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')},
+        body: formData,
+        credentials: 'same-origin',
+      });
+      const data = await r.json();
+      if (data.success) {
+        const c = data.comment;
+        const div = document.createElement('div');
+        div.className = 'comment-item';
+        div.innerHTML = `
+          <img src="${c.author_avatar}" class="avatar avatar-xs">
+          <div class="comment-content">
+            <span class="comment-author">${c.author}</span>
+            <span class="comment-text">${c.text}</span>
+          </div>`;
+        this.before(div);
+        input.value = '';
+      }
+    } catch {}
+  });
+});
+
+function focusComment(postId) {
+  const input = document.getElementById(`comment-input-${postId}`);
+  if (input) { input.focus(); input.scrollIntoView({behavior:'smooth'}); }
+}
+
+async function deletePost(postId) {
+  if (!confirm('Delete this post?')) return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `/posts/${postId}/delete/`;
+  const csrf = document.createElement('input');
+  csrf.type = 'hidden'; csrf.name = 'csrfmiddlewaretoken';
+  csrf.value = getCookie('csrftoken');
+  form.appendChild(csrf);
+  document.body.appendChild(form);
+  form.submit();
+}
+
+// Load suggestions
+fetch('/api/accounts/users/?q=')
+  .then(r => r.json())
+  .then(data => {
+    const el = document.getElementById('suggestions-list');
+    if (!el || !data.users || !data.users.length) {
+      if (el) el.innerHTML = '<p style="font-size:13px;color:var(--text-muted)">No suggestions right now</p>';
+      return;
+    }
+    el.innerHTML = data.users.slice(0, 5).map(u => `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <a href="/accounts/profile/${u.username}/">
+          <img src="${u.avatar_url}" class="avatar avatar-sm">
+        </a>
+        <div style="flex:1;min-width:0">
+          <a href="/accounts/profile/${u.username}/" style="font-size:14px;font-weight:600;color:var(--text-primary);text-decoration:none">${u.display_name || u.username}</a>
+          <div style="font-size:12px;color:var(--text-muted)">@${u.username}</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="toggleFollowBtn(this,'${u.username}')">
+          ${u.is_following ? '✅' : '➕'}
+        </button>
+      </div>
+    `).join('');
+  }).catch(() => {});
+
+async function toggleFollowBtn(btn, username) {
+  btn.disabled = true;
+  try {
+    const r = await csrfFetch(`/accounts/profile/${username}/follow/`, {method: 'POST'});
+    const data = await r.json();
+    btn.textContent = data.action === 'followed' ? '✅' : '➕';
+  } catch {}
+  btn.disabled = false;
+}
+</script>
+
+<style>
+@media (max-width:900px) {
+  div[style*="grid-template-columns:1fr 320px"] {
+    grid-template-columns: 1fr !important;
+  }
+  aside { display: none !important; }
+}
+</style>
+{% endblock %}

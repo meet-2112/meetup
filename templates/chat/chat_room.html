@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+
+{% block title %}Chat with {{ other_user.get_display_name }}{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+  <!-- Left: Conversation List (reuse sidebar style) -->
+  <div class="chat-sidebar" style="display:flex;flex-direction:column">
+    <div class="chat-sidebar-header" style="display:flex;align-items:center;gap:10px">
+      <a href="{% url 'conversation_list' %}" style="color:var(--text-muted)">←</a>
+      💬 Messages
+    </div>
+    <div class="conversation-list" style="flex:1">
+      {% for item in user_conversations %}
+        <a href="{% url 'chat_room' username=item.other_user.username %}"
+           class="conversation-item {% if item.other_user.username == other_user.username %}active{% endif %}">
+          <img src="{{ item.other_user.get_avatar_url }}" class="avatar avatar-sm" style="border-radius:50%">
+          <div class="conversation-info">
+            <div class="conversation-name">{{ item.other_user.get_display_name }}</div>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Right: Chat Room -->
+  <div class="chat-room">
+    <!-- Header -->
+    <div class="chat-room-header">
+      <div style="position:relative">
+        <img src="{{ other_user.get_avatar_url }}" class="avatar avatar-md" style="border-radius:50%">
+        {% if other_user.is_online %}
+        <div style="position:absolute;bottom:0;right:0;width:10px;height:10px;background:var(--success);border-radius:50%;border:2px solid var(--bg-dark)"></div>
+        {% endif %}
+      </div>
+      <div style="flex:1">
+        <div style="font-size:15px;font-weight:700">
+          <a href="{% url 'profile' username=other_user.username %}"
+             style="color:var(--text-primary);text-decoration:none">{{ other_user.get_display_name }}</a>
+        </div>
+        <div style="font-size:12px;color:{% if other_user.is_online %}var(--success){% else %}var(--text-muted){% endif %}">
+          {% if other_user.is_online %}🟢 Online{% else %}⚫ Last seen {{ other_user.last_seen|timesince }} ago{% endif %}
+        </div>
+      </div>
+      <a href="{% url 'profile' username=other_user.username %}" class="btn btn-ghost btn-sm">👤 Profile</a>
+    </div>
+
+    <!-- Messages -->
+    <div class="chat-messages" id="chat-messages">
+      {% for msg in messages %}
+      <div class="message-bubble {% if msg.sender == request.user %}own{% endif %}" id="msg-{{ msg.pk }}">
+        {% if msg.sender != request.user %}
+        <img src="{{ msg.sender.get_avatar_url }}" class="avatar avatar-xs">
+        {% endif %}
+        <div>
+          <div class="bubble-content">{{ msg.content }}</div>
+          <div class="bubble-time">
+            {{ msg.created_at|time:"H:i" }}
+            {% if msg.sender == request.user %}
+              {% if msg.is_read %}✓✓{% else %}✓{% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="empty-state">
+        <div class="empty-state-icon">👋</div>
+        <div class="empty-state-title">Start the conversation</div>
+        <div class="empty-state-text">Say hi to {{ other_user.get_display_name }}!</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Typing Indicator -->
+    <div class="typing-indicator" id="typing-indicator"></div>
+
+    <!-- Input Area -->
+    <div class="chat-input-area">
+      <img src="{{ request.user.get_avatar_url }}" class="avatar avatar-sm">
+      <textarea class="chat-input" id="chat-input" placeholder="Type a message..."
+                rows="1" maxlength="4000"></textarea>
+      <button class="btn btn-primary" id="send-btn" onclick="sendMessage()">
+        ➤
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CONVERSATION_ID = {{ conversation.pk }};
+const MY_USERNAME = '{{ request.user.username }}';
+const MY_AVATAR = '{{ request.user.get_avatar_url }}';
+const OTHER_AVATAR = '{{ other_user.get_avatar_url }}';
+
+// Scroll to bottom
+function scrollToBottom() {
+  const container = document.getElementById('chat-messages');
+  container.scrollTop = container.scrollHeight;
+}
+scrollToBottom();
+
+// WebSocket Setup
+const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const wsUrl = `${protocol}//${window.location.host}/ws/chat/${CONVERSATION_ID}/`;
+let chatWs, typingTimer;
+
+function connectWs() {
+  chatWs = new WebSocket(wsUrl);
+  chatWs.onopen = () => console.log('Chat connected');
+  chatWs.onmessage = handleWsMessage;
+  chatWs.onclose = () => setTimeout(connectWs, 2000);
+}
+
+function handleWsMessage(e) {
+  const data = JSON.parse(e.data);
+  if (data.type === 'message') {
+    appendMessage(data);
+    scrollToBottom();
+  } else if (data.type === 'typing') {
+    const indicator = document.getElementById('typing-indicator');
+    if (data.is_typing && data.user !== MY_USERNAME) {
+      indicator.textContent = `${data.user} is typing...`;
+    } else {
+      indicator.textContent = '';
+    }
+  }
+}
+
+function appendMessage(data) {
+  const isOwn = data.sender === MY_USERNAME || data.is_own;
+  const container = document.getElementById('chat-messages');
+
+  // Remove empty state if present
+  const empty = container.querySelector('.empty-state');
+  if (empty) empty.remove();
+
+  const div = document.createElement('div');
+  div.className = `message-bubble ${isOwn ? 'own' : ''}`;
+  div.id = `msg-${data.message_id}`;
+  div.innerHTML = `
+    ${!isOwn ? `<img src="${OTHER_AVATAR}" class="avatar avatar-xs">` : ''}
+    <div>
+      <div class="bubble-content">${escapeHtml(data.content)}</div>
+      <div class="bubble-time">${data.timestamp} ${isOwn ? (data.is_read ? '✓✓' : '✓') : ''}</div>
+    </div>
+  `;
+  container.appendChild(div);
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(text));
+  return div.innerHTML;
+}
+
+function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const content = input.value.trim();
+  if (!content || !chatWs || chatWs.readyState !== WebSocket.OPEN) return;
+  chatWs.send(JSON.stringify({type: 'message', content}));
+  input.value = '';
+  input.style.height = 'auto';
+}
+
+// Keyboard shortcuts
+document.getElementById('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+// Typing indicator
+document.getElementById('chat-input').addEventListener('input', () => {
+  if (chatWs && chatWs.readyState === WebSocket.OPEN) {
+    chatWs.send(JSON.stringify({type: 'typing', is_typing: true}));
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => {
+      chatWs.send(JSON.stringify({type: 'typing', is_typing: false}));
+    }, 2000);
+  }
+  // Auto-resize textarea
+  const ta = document.getElementById('chat-input');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+});
+
+// Connect
+connectWs();
+</script>
+
+<style>
+/* Hide left chat sidebar on mobile, show full chat room */
+@media (max-width: 768px) {
+  .chat-sidebar { display: none !important; }
+  .chat-room { border-left: 1px solid var(--border) !important; border-radius: var(--radius-lg) !important; }
+  .chat-layout { height: calc(100vh - 148px); }
+}
+</style>
+{% endblock %}

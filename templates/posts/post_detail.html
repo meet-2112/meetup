@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+
+{% block title %}Post by {{ post.author.username }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+  <article class="post-card">
+    <!-- Header -->
+    <div class="post-header">
+      <a href="{% url 'profile' username=post.author.username %}">
+        <img src="{{ post.author.get_avatar_url }}" class="avatar avatar-md avatar-ring">
+      </a>
+      <div class="post-author-info">
+        <a href="{% url 'profile' username=post.author.username %}" class="post-author-name">
+          {{ post.author.get_display_name }}
+        </a>
+        <div class="post-date">@{{ post.author.username }} · {{ post.created_at|timesince }} ago</div>
+      </div>
+      {% if post.author == request.user %}
+        <a href="{% url 'delete_post' pk=post.pk %}" class="btn btn-danger btn-sm"
+           onclick="return confirm('Delete this post?')">🗑️</a>
+      {% endif %}
+    </div>
+
+    <!-- Image -->
+    <div class="post-image-wrapper">
+      <img src="{{ post.image.url }}" alt="Post image" class="post-image">
+    </div>
+
+    <!-- Actions -->
+    <div class="post-actions">
+      <button class="post-action-btn {% if is_liked %}liked{% endif %}"
+              id="like-btn" onclick="toggleLike({{ post.pk }}, this)">
+        {% if is_liked %}❤️{% else %}🤍{% endif %}
+        <span id="like-count">{{ post.get_likes_count }}</span>
+      </button>
+      <button class="post-action-btn" onclick="document.getElementById('comment-input').focus()">
+        💬 {{ post.get_comments_count }}
+      </button>
+    </div>
+
+    <!-- Caption -->
+    {% if post.caption %}
+    <div class="post-caption">
+      <a href="{% url 'profile' username=post.author.username %}" class="author">{{ post.author.get_display_name }}</a>
+      {{ post.caption }}
+    </div>
+    {% endif %}
+
+    <!-- All Comments -->
+    <div class="comments-section">
+      <h4 style="font-size:14px;font-weight:600;color:var(--text-secondary);margin-bottom:12px">
+        Comments ({{ post.get_comments_count }})
+      </h4>
+
+      <div id="comments-list">
+        {% for comment in comments %}
+        <div class="comment-item" id="comment-{{ comment.pk }}">
+          <a href="{% url 'profile' username=comment.author.username %}">
+            <img src="{{ comment.author.get_avatar_url }}" class="avatar avatar-xs">
+          </a>
+          <div class="comment-content">
+            <a href="{% url 'profile' username=comment.author.username %}" class="comment-author">
+              {{ comment.author.get_display_name }}
+            </a>
+            <span class="comment-text">{{ comment.text }}</span>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px">{{ comment.created_at|timesince }} ago</div>
+          </div>
+          {% if comment.author == request.user or post.author == request.user %}
+          <button onclick="deleteComment({{ comment.pk }})" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:14px">✕</button>
+          {% endif %}
+        </div>
+        {% empty %}
+        <div id="no-comments" style="color:var(--text-muted);font-size:14px;text-align:center;padding:16px">
+          No comments yet. Be the first!
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Add Comment -->
+      <div class="comment-form" style="margin-top:12px">
+        <img src="{{ request.user.get_avatar_url }}" class="avatar avatar-xs">
+        <input type="text" class="comment-input" id="comment-input"
+               placeholder="Add a comment..." maxlength="1000">
+        <button class="btn btn-primary btn-sm" onclick="submitComment()">Post</button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<script>
+async function toggleLike(postId, btn) {
+  try {
+    const r = await csrfFetch(`/posts/${postId}/like/`, {method: 'POST'});
+    const data = await r.json();
+    const countEl = document.getElementById('like-count');
+    countEl.textContent = data.likes_count;
+    if (data.liked) {
+      btn.innerHTML = `❤️ <span id="like-count">${data.likes_count}</span>`;
+      btn.classList.add('liked');
+    } else {
+      btn.innerHTML = `🤍 <span id="like-count">${data.likes_count}</span>`;
+      btn.classList.remove('liked');
+    }
+  } catch {
+    showToast('Error', 'Could not update like', 'error');
+  }
+}
+
+async function submitComment() {
+  const input = document.getElementById('comment-input');
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    const formData = new FormData();
+    formData.append('text', text);
+    const r = await fetch('/posts/{{ post.pk }}/comment/', {
+      method: 'POST',
+      headers: {'X-CSRFToken': getCookie('csrftoken')},
+      body: formData,
+      credentials: 'same-origin',
+    });
+    const data = await r.json();
+    if (data.success) {
+      const c = data.comment;
+      const noComments = document.getElementById('no-comments');
+      if (noComments) noComments.remove();
+      const list = document.getElementById('comments-list');
+      const div = document.createElement('div');
+      div.className = 'comment-item';
+      div.id = `comment-${c.id}`;
+      div.innerHTML = `
+        <img src="${c.author_avatar}" class="avatar avatar-xs">
+        <div class="comment-content">
+          <span class="comment-author">${c.author}</span>
+          <span class="comment-text">${c.text}</span>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">just now</div>
+        </div>
+        <button onclick="deleteComment(${c.id})" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:14px">✕</button>
+      `;
+      list.appendChild(div);
+      input.value = '';
+    }
+  } catch {
+    showToast('Error', 'Could not post comment', 'error');
+  }
+}
+
+document.getElementById('comment-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitComment(); }
+});
+
+async function deleteComment(commentId) {
+  try {
+    const r = await csrfFetch(`/comments/${commentId}/delete/`, {method: 'POST'});
+    const data = await r.json();
+    if (data.success) {
+      document.getElementById(`comment-${commentId}`)?.remove();
+    }
+  } catch {
+    showToast('Error', 'Could not delete comment', 'error');
+  }
+}
+</script>
+{% endblock %}

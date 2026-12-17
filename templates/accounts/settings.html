@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="page-container">
+  <h2 class="text-gradient" style="font-size:22px;font-weight:800;margin-bottom:24px">⚙️ Settings & Privacy</h2>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">👤 Account</h3>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <a href="{% url 'edit_profile' %}" class="btn btn-ghost" style="justify-content:flex-start">✏️ Edit Profile</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">🔔 Notifications</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0">
+        <div>
+          <div style="font-size:15px;font-weight:500">Browser Notifications</div>
+          <div style="font-size:13px;color:var(--text-muted)">Get notified even when not on the page</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="browser-notif-btn" onclick="requestBrowserNotif()">
+          Enable
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">📍 Nearby Discovery</h3>
+      <p style="font-size:14px;color:var(--text-muted);margin-bottom:12px">
+        Control how you appear in the Nearby Discovery feature.
+      </p>
+      <a href="{% url 'discovery' %}" class="btn btn-secondary btn-sm">Manage Discovery →</a>
+    </div>
+  </div>
+
+  <div class="card" style="border-color:rgba(239,68,68,0.3)">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;color:var(--danger);margin-bottom:16px">⚠️ Danger Zone</h3>
+      <a href="{% url 'logout' %}" class="btn btn-danger btn-sm">🚪 Sign Out</a>
+    </div>
+  </div>
+</div>
+
+<script>
+async function requestBrowserNotif() {
+  const btn = document.getElementById('browser-notif-btn');
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    btn.textContent = '✅ Enabled';
+    btn.disabled = true;
+    showToast('Notifications enabled', 'You will now receive browser notifications', 'success');
+  } else {
+    showToast('Notifications blocked', 'Please allow notifications in your browser settings', 'warning');
+  }
+}
+
+// Check current status
+if (Notification.permission === 'granted') {
+  const btn = document.getElementById('browser-notif-btn');
+  if (btn) { btn.textContent = '✅ Enabled'; btn.disabled = true; }
+}
+</script>
+{% endblock %}

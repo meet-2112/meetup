@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ list_type|title }} — {{ profile_user.username }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+  <div class="card">
+    <div class="card-body">
+      <h2 style="margin-bottom:20px;font-size:20px;font-weight:700">
+        {% if list_type == 'followers' %}👥 {{ profile_user.username }}'s Followers
+        {% else %}👥 {{ profile_user.username }} is Following
+        {% endif %}
+      </h2>
+
+      {% if users %}
+        <div style="display:flex;flex-direction:column;gap:12px">
+          {% for u in users %}
+          <div class="user-card">
+            <img src="{{ u.get_avatar_url }}" alt="{{ u.username }}" class="avatar avatar-md">
+            <div class="user-card-info">
+              <a href="{% url 'profile' username=u.username %}" class="user-card-name">{{ u.get_display_name }}</a>
+              <div class="user-card-username">@{{ u.username }}</div>
+              {% if u.bio %}
+                <div style="font-size:13px;color:var(--text-muted);margin-top:4px">{{ u.bio|truncatechars:60 }}</div>
+              {% endif %}
+            </div>
+            {% if u != request.user %}
+            <button class="btn btn-secondary btn-sm" onclick="toggleFollowBtn(this, '{{ u.username }}')">
+              {% if u.id in following_ids %}✅ Following{% else %}➕ Follow{% endif %}
+            </button>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon">👥</div>
+          <div class="empty-state-title">No {% if list_type == 'followers' %}followers{% else %}following{% endif %} yet</div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+async function toggleFollowBtn(btn, username) {
+  btn.disabled = true;
+  try {
+    const r = await csrfFetch(`/accounts/profile/${username}/follow/`, {method: 'POST'});
+    const data = await r.json();
+    btn.textContent = data.action === 'followed' ? '✅ Following' : '➕ Follow';
+  } catch {
+    showToast('Error', 'Could not update follow', 'error');
+  }
+  btn.disabled = false;
+}
+</script>
+{% endblock %}

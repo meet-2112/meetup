@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+
+{% block title %}Messages{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+  <!-- Conversations Sidebar -->
+  <div class="chat-sidebar">
+    <div class="chat-sidebar-header">
+      💬 Messages
+    </div>
+    <div class="conversation-list">
+      {% if conv_data %}
+        {% for item in conv_data %}
+        <a href="{% url 'chat_room' username=item.other_user.username %}"
+           class="conversation-item">
+          <div style="position:relative">
+            <img src="{{ item.other_user.get_avatar_url }}" class="avatar avatar-md"
+                 style="border-radius:50%">
+            {% if item.other_user.is_online %}
+            <div style="position:absolute;bottom:0;right:0;width:10px;height:10px;background:var(--success);border-radius:50%;border:2px solid var(--bg-dark)"></div>
+            {% endif %}
+          </div>
+          <div class="conversation-info">
+            <div class="conversation-name">{{ item.other_user.get_display_name }}</div>
+            <div class="conversation-preview">
+              {% if item.last_message %}
+                {{ item.last_message.content|truncatechars:30 }}
+              {% else %}
+                Start a conversation
+              {% endif %}
+            </div>
+          </div>
+          <div class="conversation-meta">
+            {% if item.last_message %}
+            <div class="conversation-time">{{ item.last_message.created_at|timesince }}</div>
+            {% endif %}
+            {% if item.unread_count %}
+            <div class="unread-badge">{{ item.unread_count }}</div>
+            {% endif %}
+          </div>
+        </a>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state" style="padding:40px 20px">
+          <div class="empty-state-icon">💬</div>
+          <div class="empty-state-title">No messages yet</div>
+          <div class="empty-state-text">Follow someone and start a chat!</div>
+          <a href="{% url 'explore' %}" class="btn btn-primary btn-sm" style="margin-top:12px">Find People</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Empty Chat Room -->
+  <div class="chat-room" style="align-items:center;justify-content:center;display:flex">
+    <div class="empty-state">
+      <div class="empty-state-icon">💬</div>
+      <div class="empty-state-title">Select a conversation</div>
+      <div class="empty-state-text">Choose a conversation from the left to start chatting</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

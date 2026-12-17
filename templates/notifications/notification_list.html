@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="page-container">
+  <div class="card">
+    <div class="card-body" style="padding-bottom:0">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <h2 class="text-gradient" style="font-size:22px;font-weight:800">🔔 Notifications</h2>
+        {% if notifications %}
+        <button class="btn btn-ghost btn-sm" onclick="markAllRead()">✓ Mark all read</button>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if notifications %}
+      <div id="notification-list">
+        {% for notif in notifications %}
+        <div class="notification-item {% if not notif.is_read %}unread{% endif %}"
+             id="notif-{{ notif.pk }}"
+             onclick="handleNotifClick({{ notif.pk }}, '{{ notif.url }}')">
+          <div class="notification-icon">
+            {% if notif.notification_type == 'like' %}❤️
+            {% elif notif.notification_type == 'comment' %}💬
+            {% elif notif.notification_type == 'follow' %}👤
+            {% elif notif.notification_type == 'message' %}💌
+            {% elif notif.notification_type == 'nearby' %}📍
+            {% elif notif.notification_type == 'connection_request' %}🤝
+            {% elif notif.notification_type == 'connection_accepted' %}✅
+            {% else %}🔔
+            {% endif %}
+          </div>
+          <div class="notification-body">
+            {% if notif.sender %}
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+              <img src="{{ notif.sender.get_avatar_url }}" class="avatar avatar-xs">
+              <span style="font-size:13px;color:var(--text-muted)">@{{ notif.sender.username }}</span>
+            </div>
+            {% endif %}
+            <div class="notification-title">{{ notif.title }}</div>
+            <div class="notification-message">{{ notif.message }}</div>
+            <div class="notification-time">{{ notif.created_at|timesince }} ago</div>
+          </div>
+          {% if not notif.is_read %}
+          <div style="width:8px;height:8px;border-radius:50%;background:var(--primary);flex-shrink:0;margin-top:4px"></div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding:60px 20px">
+        <div class="empty-state-icon">🔔</div>
+        <div class="empty-state-title">All caught up!</div>
+        <div class="empty-state-text">You have no notifications right now</div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+async function handleNotifClick(id, url) {
+  // Mark as read
+  await csrfFetch(`/notifications/${id}/read/`, {method: 'POST'});
+  const el = document.getElementById(`notif-${id}`);
+  if (el) {
+    el.classList.remove('unread');
+    const dot = el.querySelector('div[style*="background:var(--primary)"]');
+    if (dot) dot.remove();
+  }
+  // Navigate if URL
+  if (url) window.location.href = url;
+}
+
+async function markAllRead() {
+  await csrfFetch('/notifications/mark-all-read/', {method: 'POST'});
+  document.querySelectorAll('.notification-item.unread').forEach(el => {
+    el.classList.remove('unread');
+    const dot = el.querySelector('div[style*="background:var(--primary)"]');
+    if (dot) dot.remove();
+  });
+  // Reset badge
+  ['notif-count', 'mobile-notif-count'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  showToast('All marked read', '', 'success');
+}
+</script>
+{% endblock %}

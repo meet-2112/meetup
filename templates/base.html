@@ -1,0 +1,224 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MeetUp Chat{% endblock %} — Connect Nearby</title>
+  <meta name="description" content="{% block meta_description %}MeetUp Chat — Discover nearby people, share posts, and chat privately.{% endblock %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💬</text></svg>">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+{% if user.is_authenticated %}
+<!-- ===================== Sidebar ===================== -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="sidebar-logo-icon">💬</div>
+    <span class="sidebar-logo-text">MeetUp Chat</span>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="{% url 'home' %}" class="nav-item {% if request.resolver_match.url_name == 'home' %}active{% endif %}">
+      <span class="nav-icon">🏠</span> Feed
+    </a>
+    <a href="{% url 'explore' %}" class="nav-item {% if request.resolver_match.url_name == 'explore' %}active{% endif %}">
+      <span class="nav-icon">🔍</span> Explore
+    </a>
+    <a href="{% url 'create_post' %}" class="nav-item {% if request.resolver_match.url_name == 'create_post' %}active{% endif %}">
+      <span class="nav-icon">➕</span> New Post
+    </a>
+    <a href="{% url 'conversation_list' %}" class="nav-item {% if request.resolver_match.url_name == 'conversation_list' %}active{% endif %}">
+      <span class="nav-icon">💬</span> Messages
+    </a>
+    <a href="{% url 'notification_list' %}" class="nav-item {% if request.resolver_match.url_name == 'notification_list' %}active{% endif %}" id="nav-notifications">
+      <span class="nav-icon">🔔</span> Notifications
+      <span class="nav-badge" id="notif-count" style="display:none">0</span>
+    </a>
+    <a href="{% url 'nearby_users' %}" class="nav-item {% if request.resolver_match.url_name == 'discovery' or request.resolver_match.url_name == 'nearby_users' %}active{% endif %}">
+      <span class="nav-icon">📍</span> Discovery
+    </a>
+    <a href="{% url 'profile' username=user.username %}" class="nav-item {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
+      <span class="nav-icon">👤</span> Profile
+    </a>
+    <a href="{% url 'settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
+      <span class="nav-icon">⚙️</span> Settings
+    </a>
+  </nav>
+  <div class="sidebar-user">
+    <img src="{{ user.get_avatar_url }}" alt="{{ user.username }}" class="sidebar-user-avatar">
+    <div class="sidebar-user-info">
+      <div class="sidebar-user-name">{{ user.get_display_name }}</div>
+      <div class="sidebar-user-handle">@{{ user.username }}</div>
+    </div>
+    <a href="{% url 'logout' %}" title="Logout" style="color:var(--text-muted);font-size:18px">🚪</a>
+  </div>
+</aside>
+
+<!-- ===================== Mobile Bottom Nav ===================== -->
+<nav class="bottom-nav">
+  <a href="{% url 'home' %}" class="bottom-nav-item {% if request.resolver_match.url_name == 'home' %}active{% endif %}">
+    <span class="nav-icon">🏠</span> Feed
+  </a>
+  <a href="{% url 'explore' %}" class="bottom-nav-item {% if request.resolver_match.url_name == 'explore' %}active{% endif %}">
+    <span class="nav-icon">🔍</span>
+  </a>
+  <a href="{% url 'create_post' %}" class="bottom-nav-item">
+    <span class="nav-icon">➕</span>
+  </a>
+  <a href="{% url 'conversation_list' %}" class="bottom-nav-item {% if request.resolver_match.url_name == 'conversation_list' %}active{% endif %}">
+    <span class="nav-icon">💬</span>
+  </a>
+  <a href="{% url 'notification_list' %}" class="bottom-nav-item {% if request.resolver_match.url_name == 'notification_list' %}active{% endif %}">
+    <span class="nav-icon">🔔</span>
+    <span class="nav-badge" id="mobile-notif-count" style="display:none;position:absolute;top:0;right:0">0</span>
+  </a>
+  <a href="{% url 'nearby_users' %}" class="bottom-nav-item {% if request.resolver_match.url_name == 'discovery' or request.resolver_match.url_name == 'nearby_users' %}active{% endif %}">
+    <span class="nav-icon">📍</span>
+  </a>
+</nav>
+
+{% endif %}
+
+<!-- ===================== Toast Container ===================== -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- ===================== Main Content ===================== -->
+<div class="{% if user.is_authenticated %}app-layout{% else %}{% endif %}">
+  {% if user.is_authenticated %}
+  <main class="main-content">
+  {% else %}
+  <main>
+  {% endif %}
+
+    <!-- Django Messages -->
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags|default:'info' }}" onclick="this.remove()">
+      {% if message.tags == 'success' %}✅{% elif message.tags == 'error' %}❌{% elif message.tags == 'warning' %}⚠️{% else %}ℹ️{% endif %}
+      {{ message }}
+    </div>
+    {% endfor %}
+
+    {% block content %}{% endblock %}
+
+  </main>
+</div>
+
+<script>
+// ===================== Toast System =====================
+function showToast(title, message, type='info', duration=5000) {
+  const icons = {success:'✅', error:'❌', warning:'⚠️', info:'ℹ️', nearby:'📍', message:'💬', like:'❤️', follow:'👤'};
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `
+    <span class="toast-icon">${icons[type] || icons.info}</span>
+    <div class="toast-content">
+      <div class="toast-title">${title}</div>
+      ${message ? `<div class="toast-message">${message}</div>` : ''}
+    </div>
+  `;
+  container.appendChild(toast);
+  const timer = setTimeout(() => removeToast(toast), duration);
+  toast.onclick = () => { clearTimeout(timer); removeToast(toast); };
+}
+
+function removeToast(toast) {
+  toast.classList.add('toast-exit');
+  setTimeout(() => toast.remove(), 300);
+}
+
+// ===================== CSRF Helper =====================
+function getCookie(name) {
+  let value = null;
+  document.cookie.split(';').forEach(c => {
+    const [k, v] = c.trim().split('=');
+    if (k === name) value = decodeURIComponent(v);
+  });
+  return value;
+}
+
+async function csrfFetch(url, options={}) {
+  return fetch(url, {
+    ...options,
+    headers: {
+      'X-CSRFToken': getCookie('csrftoken'),
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    credentials: 'same-origin',
+  });
+}
+
+{% if user.is_authenticated %}
+// ===================== Notification WebSocket =====================
+(function() {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsUrl = `${protocol}//${window.location.host}/ws/notifications/`;
+  let ws, reconnectTimer;
+
+  function connect() {
+    ws = new WebSocket(wsUrl);
+    ws.onopen = () => { clearTimeout(reconnectTimer); };
+    ws.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.type === 'notification') {
+          handleNotification(data);
+        }
+      } catch {}
+    };
+    ws.onclose = () => {
+      reconnectTimer = setTimeout(connect, 3000);
+    };
+  }
+
+  function handleNotification(data) {
+    // Update badge
+    updateNotifBadge(1, true);
+    // Show toast
+    showToast(data.title, data.message, data.notification_type || 'info');
+    // Browser notification
+    if (Notification.permission === 'granted') {
+      new Notification(data.title, { body: data.message, icon: '/static/images/logo.png' });
+    }
+  }
+
+  // Connect
+  connect();
+
+  // Fetch initial count
+  fetch('/notifications/count/')
+    .then(r => r.json())
+    .then(d => { if (d.count > 0) updateNotifBadge(d.count); });
+
+  function updateNotifBadge(count, increment=false) {
+    ['notif-count', 'mobile-notif-count'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const current = parseInt(el.textContent) || 0;
+      const newCount = increment ? current + count : count;
+      el.textContent = newCount;
+      el.style.display = newCount > 0 ? 'inline-flex' : 'none';
+    });
+  }
+
+  window._notifWs = ws;
+})();
+{% endif %}
+
+// ===================== Auto-dismiss alerts =====================
+document.querySelectorAll('.alert').forEach(alert => {
+  setTimeout(() => {
+    alert.style.opacity = '0';
+    alert.style.transition = 'opacity 0.5s';
+    setTimeout(() => alert.remove(), 500);
+  }, 4000);
+});
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

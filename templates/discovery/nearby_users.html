@@ -1,0 +1,348 @@
+{% extends 'base.html' %}
+
+{% block title %}Nearby Users — MeetUp Chat{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+  <!-- Subnavigation Tabs -->
+  <div style="display:flex;gap:12px;margin-bottom:24px;border-bottom:1px solid var(--border);padding-bottom:12px">
+    <a href="{% url 'nearby_users' %}" class="btn btn-primary btn-sm" style="display:flex;align-items:center;gap:6px">
+      📍 Nearby Users
+    </a>
+    <a href="{% url 'discovery' %}" class="btn btn-ghost btn-sm" style="display:flex;align-items:center;gap:6px">
+      ⚙️ Discovery Settings & Encounters
+    </a>
+  </div>
+
+  <!-- Header Banner -->
+  <div class="card" style="margin-bottom:24px;background:linear-gradient(135deg,rgba(99,102,241,0.12),rgba(168,85,247,0.12));border:1px solid rgba(168,85,247,0.25)">
+    <div class="card-body" style="text-align:center;padding:32px 20px">
+      <div style="font-size:44px;margin-bottom:12px">📡</div>
+      <h1 style="font-size:26px;font-weight:800;margin-bottom:10px" class="text-gradient">Find Nearby Users</h1>
+      <p style="color:var(--text-secondary);max-width:540px;margin:0 auto 20px;font-size:14px;line-height:1.6">
+        Connect with people around you who have opted into location discovery.
+        Your exact GPS coordinates are <strong>never shared or displayed</strong> — only approximate distance.
+      </p>
+
+      <!-- Radius Selector -->
+      <div style="margin-bottom:20px">
+        <label style="display:block;font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:10px">
+          Search Radius:
+        </label>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap" id="radius-buttons">
+          {% for opt in radius_options %}
+          <button type="button"
+                  class="btn btn-sm {% if selected_radius == opt.meters %}btn-primary{% else %}btn-secondary{% endif %} radius-btn"
+                  data-meters="{{ opt.meters }}"
+                  onclick="selectRadius({{ opt.meters }}, this)">
+            {{ opt.label }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" id="scan-btn" onclick="requestLocationAndScan()" style="padding:10px 24px;font-weight:600;font-size:14px">
+          📍 Share Location & Find Nearby Users
+        </button>
+        {% if has_location %}
+        <button class="btn btn-ghost btn-sm" onclick="disableLocationSharing()" style="color:var(--danger)">
+          🛑 Stop Sharing Location
+        </button>
+        {% endif %}
+      </div>
+
+      <div id="scan-status" style="margin-top:14px;font-size:13px;color:var(--text-muted);min-height:20px">
+        {% if has_location %}
+        🟢 Your discovery location is active. Radius: <strong>{{ selected_radius|floatformat:0 }}m</strong> (last updated {{ preference.last_location_updated|timesince }} ago).
+        {% else %}
+        🔒 Location sharing is currently off. Browser permission will be requested when you click the button above.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy and Safety Note -->
+  <div class="alert alert-info" style="font-size:13px;margin-bottom:24px;display:flex;align-items:center;gap:10px">
+    <span>🛡️</span>
+    <div>
+      <strong>Privacy Protection:</strong> Location is only captured when you explicitly scan.
+      Only users who have enabled Discovery and shared their location will appear below.
+      You can stop sharing or change your radius anytime.
+    </div>
+  </div>
+
+  <!-- Results Section -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <h2 style="font-size:18px;font-weight:700">
+      👥 Users Nearby <span class="badge badge-primary" id="nearby-count">{{ nearby_users|length }}</span>
+    </h2>
+    <span style="font-size:12px;color:var(--text-muted)" id="radius-display">
+      Within {{ selected_radius|floatformat:0 }}m radius
+    </span>
+  </div>
+
+  <!-- Users Grid / List Container -->
+  <div id="nearby-users-container" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
+    {% for item in nearby_users %}
+    <div class="card nearby-user-card" id="user-card-{{ item.user.pk }}" style="transition:transform 0.2s,box-shadow 0.2s">
+      <div class="card-body" style="display:flex;flex-direction:column;gap:14px">
+        <!-- User Header -->
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="position:relative">
+            <img src="{{ item.user.get_avatar_url }}" alt="{{ item.user.username }}" class="avatar avatar-md" style="border-radius:50%;object-fit:cover;width:52px;height:52px">
+            {% if item.user.is_online %}
+            <span style="position:absolute;bottom:0;right:0;width:12px;height:12px;background:var(--success);border-radius:50%;border:2px solid var(--bg-card)" title="Online now"></span>
+            {% endif %}
+          </div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:15px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                {{ item.user.get_display_name }}
+              </span>
+              <span class="badge badge-secondary" style="font-size:10px" title="Internal User Reference ID">
+                #ID: {{ item.user.pk }}
+              </span>
+            </div>
+            <div style="font-size:13px;color:var(--text-muted)">
+              @{{ item.user.username }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Bio & Location -->
+        {% if item.user.bio %}
+        <p style="font-size:13px;color:var(--text-secondary);margin:0;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
+          {{ item.user.bio }}
+        </p>
+        {% endif %}
+
+        {% if item.user.location %}
+        <div style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:4px">
+          <span>🏠</span> {{ item.user.location }}
+        </div>
+        {% endif %}
+
+        <!-- Distance & Status Bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding-top:12px;margin-top:auto">
+          <span class="badge badge-success" style="font-size:12px;padding:4px 8px;display:flex;align-items:center;gap:4px">
+            📍 ~{{ item.formatted_distance }} away
+          </span>
+          <span style="font-size:11px;color:var(--text-muted)">
+            Active recently
+          </span>
+        </div>
+
+        <!-- Action Buttons -->
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <a href="{% url 'chat_room' username=item.user.username %}" class="btn btn-primary btn-sm" style="flex:1;text-align:center;text-decoration:none">
+            💬 Chat
+          </a>
+          <a href="{% url 'profile' username=item.user.username %}" class="btn btn-secondary btn-sm" style="flex:1;text-align:center;text-decoration:none">
+            👤 Profile
+          </a>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="card" id="empty-state-card" style="grid-column:1/-1">
+      <div class="card-body" style="text-align:center;padding:48px 20px">
+        <div style="font-size:48px;margin-bottom:14px">🔍</div>
+        <h3 style="font-size:18px;font-weight:700;margin-bottom:8px">No nearby users found</h3>
+        <p style="color:var(--text-muted);max-width:440px;margin:0 auto 20px;font-size:14px">
+          {% if has_location %}
+          No opted-in users were detected within the selected search radius.
+          Try choosing a larger radius like 10 km or 25 km!
+          {% else %}
+          You have not shared your location yet. Click "Share Location & Find Nearby Users" above to get started.
+          {% endif %}
+        </p>
+        {% if not has_location %}
+        <button class="btn btn-primary" onclick="requestLocationAndScan()">
+          📍 Request Location Permission
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+
+<script>
+let currentRadius = {{ selected_radius }};
+
+function selectRadius(meters, btnElement) {
+  currentRadius = meters;
+  document.querySelectorAll('.radius-btn').forEach(btn => {
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-secondary');
+  });
+  btnElement.classList.remove('btn-secondary');
+  btnElement.classList.add('btn-primary');
+
+  const radiusDisplay = document.getElementById('radius-display');
+  if (radiusDisplay) {
+    radiusDisplay.textContent = `Within ${meters < 1000 ? meters + 'm' : (meters/1000) + ' km'} radius`;
+  }
+
+  // If user already shared location, trigger a fresh scan with the new radius
+  {% if has_location %}
+  requestLocationAndScan();
+  {% endif %}
+}
+
+async function requestLocationAndScan() {
+  const scanBtn = document.getElementById('scan-btn');
+  const statusEl = document.getElementById('scan-status');
+
+  if (!navigator.geolocation) {
+    showToast('Error', 'Geolocation is not supported by your browser', 'error');
+    return;
+  }
+
+  scanBtn.disabled = true;
+  scanBtn.textContent = '⏳ Requesting browser permission...';
+  statusEl.textContent = '📍 Prompting for GPS permission... Please approve the prompt in your browser.';
+
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      scanBtn.textContent = '🔍 Finding nearby users...';
+      statusEl.textContent = 'Calculating distances to opted-in users...';
+
+      try {
+        const response = await csrfFetch('/discovery/api/nearby-users/', {
+          method: 'POST',
+          body: JSON.stringify({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            radius_meters: currentRadius
+          }),
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          renderNearbyUsers(data.users, data.radius_meters);
+          statusEl.innerHTML = `🟢 Scan complete. Found <strong>${data.count}</strong> user(s) within ${(data.radius_meters/1000).toFixed(1)} km.`;
+          showToast('Success', `Found ${data.count} user(s) nearby!`, 'success');
+        } else {
+          statusEl.textContent = '❌ Failed to search for nearby users.';
+          showToast('Error', data.error || 'Search failed', 'error');
+        }
+      } catch (err) {
+        statusEl.textContent = '❌ Connection error while scanning.';
+        showToast('Error', 'Network error while contacting server', 'error');
+      } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = '📍 Share Location & Find Nearby Users';
+      }
+    },
+    (err) => {
+      scanBtn.disabled = false;
+      scanBtn.textContent = '📍 Share Location & Find Nearby Users';
+      const errors = {
+        1: 'Location permission was denied. Please allow location in your browser address bar to use Nearby Discovery.',
+        2: 'Location information is currently unavailable.',
+        3: 'Location request timed out. Please try again.',
+      };
+      const msg = errors[err.code] || 'Could not retrieve your location.';
+      statusEl.innerHTML = `<span style="color:var(--danger)">⚠️ ${msg}</span>`;
+      showToast('Location Required', msg, 'error');
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+  );
+}
+
+function renderNearbyUsers(users, radiusMeters) {
+  const container = document.getElementById('nearby-users-container');
+  const countEl = document.getElementById('nearby-count');
+  if (countEl) countEl.textContent = users.length;
+
+  if (users.length === 0) {
+    container.innerHTML = `
+      <div class="card" style="grid-column:1/-1">
+        <div class="card-body" style="text-align:center;padding:48px 20px">
+          <div style="font-size:48px;margin-bottom:14px">🔍</div>
+          <h3 style="font-size:18px;font-weight:700;margin-bottom:8px">No nearby users found</h3>
+          <p style="color:var(--text-muted);max-width:440px;margin:0 auto 20px;font-size:14px">
+            No opted-in users were found within ${(radiusMeters / 1000).toFixed(1)} km of your location.
+            Try selecting a larger search radius (e.g. 10 km or 25 km) above!
+          </p>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = users.map(u => `
+    <div class="card nearby-user-card" id="user-card-${u.id}" style="transition:transform 0.2s,box-shadow 0.2s">
+      <div class="card-body" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="position:relative">
+            <img src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.username)}" class="avatar avatar-md" style="border-radius:50%;object-fit:cover;width:52px;height:52px">
+            ${u.is_online ? '<span style="position:absolute;bottom:0;right:0;width:12px;height:12px;background:var(--success);border-radius:50%;border:2px solid var(--bg-card)" title="Online now"></span>' : ''}
+          </div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:15px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                ${escapeHtml(u.display_name)}
+              </span>
+              <span class="badge badge-secondary" style="font-size:10px" title="Internal User Reference ID">
+                #ID: ${u.id}
+              </span>
+            </div>
+            <div style="font-size:13px;color:var(--text-muted)">
+              @${escapeHtml(u.username)}
+            </div>
+          </div>
+        </div>
+
+        ${u.bio ? `<p style="font-size:13px;color:var(--text-secondary);margin:0;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${escapeHtml(u.bio)}</p>` : ''}
+        ${u.location ? `<div style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:4px"><span>🏠</span> ${escapeHtml(u.location)}</div>` : ''}
+
+        <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding-top:12px;margin-top:auto">
+          <span class="badge badge-success" style="font-size:12px;padding:4px 8px;display:flex;align-items:center;gap:4px">
+            📍 ~${escapeHtml(u.formatted_distance)} away
+          </span>
+          <span style="font-size:11px;color:var(--text-muted)">
+            Active recently
+          </span>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <a href="${escapeHtml(u.chat_url)}" class="btn btn-primary btn-sm" style="flex:1;text-align:center;text-decoration:none">
+            💬 Chat
+          </a>
+          <a href="${escapeHtml(u.profile_url)}" class="btn btn-secondary btn-sm" style="flex:1;text-align:center;text-decoration:none">
+            👤 Profile
+          </a>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function disableLocationSharing() {
+  try {
+    const r = await csrfFetch('/discovery/toggle/', { method: 'POST' });
+    const data = await r.json();
+    if (!data.enabled) {
+      showToast('Disabled', 'Location discovery has been turned off', 'info');
+      setTimeout(() => location.reload(), 800);
+    }
+  } catch {
+    showToast('Error', 'Could not update discovery settings', 'error');
+  }
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  const d = document.createElement('div');
+  d.appendChild(document.createTextNode(str));
+  return d.innerHTML;
+}
+</script>
+{% endblock %}

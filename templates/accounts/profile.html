@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ profile_user.get_display_name }}'s Profile{% endblock %}
+
+{% block content %}
+<div class="page-container-wide">
+
+  <!-- Profile Header -->
+  <div class="profile-header">
+    <div class="profile-top">
+      <div class="profile-avatar-wrapper">
+        <div class="profile-avatar-ring">
+          <img src="{{ profile_user.get_avatar_url }}" alt="{{ profile_user.username }}"
+               class="profile-avatar" id="profile-avatar-img">
+        </div>
+      </div>
+      <div class="profile-info">
+        <h1 class="profile-username">{{ profile_user.username }}</h1>
+        {% if profile_user.display_name %}
+          <p class="profile-display-name">{{ profile_user.display_name }}</p>
+        {% endif %}
+
+        <div class="profile-stats">
+          <div class="profile-stat">
+            <div class="profile-stat-value">{{ posts_count }}</div>
+            <div class="profile-stat-label">Posts</div>
+          </div>
+          <a href="{% url 'followers' username=profile_user.username %}" class="profile-stat" style="text-decoration:none">
+            <div class="profile-stat-value" id="followers-count">{{ followers_count }}</div>
+            <div class="profile-stat-label">Followers</div>
+          </a>
+          <a href="{% url 'following' username=profile_user.username %}" class="profile-stat" style="text-decoration:none">
+            <div class="profile-stat-value">{{ following_count }}</div>
+            <div class="profile-stat-label">Following</div>
+          </a>
+        </div>
+
+        {% if profile_user.bio %}
+          <p class="profile-bio">{{ profile_user.bio }}</p>
+        {% endif %}
+
+        {% if profile_user.website %}
+          <p style="font-size:14px;margin-bottom:12px">
+            🔗 <a href="{{ profile_user.website }}" target="_blank" rel="noopener"
+                  style="color:var(--primary-light)">{{ profile_user.website }}</a>
+          </p>
+        {% endif %}
+
+        <div class="profile-actions">
+          {% if is_own_profile %}
+            <a href="{% url 'edit_profile' %}" class="btn btn-secondary btn-sm">✏️ Edit Profile</a>
+            <a href="{% url 'settings' %}" class="btn btn-ghost btn-sm">⚙️ Settings</a>
+          {% elif not blocked_by %}
+            {% if not is_blocked %}
+              <button class="btn btn-primary btn-sm" id="follow-btn"
+                      onclick="toggleFollow('{{ profile_user.username }}')">
+                {{ is_following|yesno:"✅ Following,➕ Follow" }}
+              </button>
+              {% if is_following %}
+                <a href="{% url 'chat_room' username=profile_user.username %}"
+                   class="btn btn-secondary btn-sm">💬 Message</a>
+              {% endif %}
+              <button class="btn btn-danger btn-sm" onclick="blockUser('{{ profile_user.username }}')">🚫 Block</button>
+            {% else %}
+              <button class="btn btn-ghost btn-sm" onclick="unblockUser('{{ profile_user.username }}')">🔓 Unblock</button>
+            {% endif %}
+            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('report-modal').style.display='flex'">⚑ Report</button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if is_own_profile %}
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:12px">
+      <span style="font-size:13px;color:var(--text-muted)">Profile visibility:</span>
+      <span class="badge {% if profile_user.is_private %}badge-warning{% else %}badge-success{% endif %}">
+        {{ profile_user.is_private|yesno:"🔒 Private,🌐 Public" }}
+      </span>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Posts Grid -->
+  {% if blocked_by %}
+    <div class="empty-state">
+      <div class="empty-state-icon">🚫</div>
+      <div class="empty-state-title">Content unavailable</div>
+      <div class="empty-state-text">You cannot view this user's posts.</div>
+    </div>
+  {% elif posts %}
+    <div class="image-grid">
+      {% for post in posts %}
+      <a href="{% url 'post_detail' pk=post.pk %}" class="image-grid-item">
+        <img src="{{ post.image.url }}" alt="Post" loading="lazy">
+        <div class="image-grid-overlay">
+          <div class="image-grid-stat">❤️ {{ post.get_likes_count }}</div>
+          <div class="image-grid-stat">💬 {{ post.get_comments_count }}</div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📷</div>
+      <div class="empty-state-title">No posts yet</div>
+      <div class="empty-state-text">
+        {% if is_own_profile %}
+          <a href="{% url 'create_post' %}" class="btn btn-primary btn-sm" style="margin-top:12px">📸 Create your first post</a>
+        {% else %}
+          When {{ profile_user.get_display_name }} posts, you'll see it here.
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+</div>
+
+<!-- Report Modal -->
+{% if not is_own_profile and not blocked_by %}
+<div id="report-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:999;align-items:center;justify-content:center">
+  <div class="card" style="width:400px;padding:28px">
+    <h3 style="margin-bottom:16px">Report @{{ profile_user.username }}</h3>
+    <form method="post" action="{% url 'report_user' username=profile_user.username %}">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">Reason</label>
+        <select name="reason" class="form-control">
+          <option value="spam">Spam</option>
+          <option value="harassment">Harassment</option>
+          <option value="inappropriate">Inappropriate Content</option>
+          <option value="fake">Fake Account</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description (optional)</label>
+        <textarea name="description" class="form-control" rows="3" placeholder="Tell us more..."></textarea>
+      </div>
+      <div style="display:flex;gap:10px">
+        <button type="submit" class="btn btn-danger">Submit Report</button>
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('report-modal').style.display='none'">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<script>
+async function toggleFollow(username) {
+  const btn = document.getElementById('follow-btn');
+  btn.disabled = true;
+  try {
+    const r = await csrfFetch(`/accounts/profile/${username}/follow/`, {method: 'POST'});
+    const data = await r.json();
+    if (data.action === 'followed') {
+      btn.textContent = '✅ Following';
+      btn.classList.replace('btn-primary', 'btn-secondary');
+      showToast('Following!', `You are now following ${username}`, 'success');
+    } else {
+      btn.textContent = '➕ Follow';
+      btn.classList.replace('btn-secondary', 'btn-primary');
+    }
+    const fc = document.getElementById('followers-count');
+    if (fc) fc.textContent = data.followers_count;
+  } catch {
+    showToast('Error', 'Could not update follow status', 'error');
+  }
+  btn.disabled = false;
+}
+
+async function blockUser(username) {
+  if (!confirm(`Block @${username}? They won't be able to see your profile or message you.`)) return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `/accounts/profile/${username}/block/`;
+  const csrf = document.createElement('input');
+  csrf.type = 'hidden'; csrf.name = 'csrfmiddlewaretoken';
+  csrf.value = getCookie('csrftoken');
+  form.appendChild(csrf);
+  document.body.appendChild(form);
+  form.submit();
+}
+
+async function unblockUser(username) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `/accounts/profile/${username}/unblock/`;
+  const csrf = document.createElement('input');
+  csrf.type = 'hidden'; csrf.name = 'csrfmiddlewaretoken';
+  csrf.value = getCookie('csrftoken');
+  form.appendChild(csrf);
+  document.body.appendChild(form);
+  form.submit();
+}
+</script>
+{% endblock %}

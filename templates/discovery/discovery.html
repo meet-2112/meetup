@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+
+{% block title %}Nearby Discovery{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+  <!-- Subnavigation Tabs -->
+  <div style="display:flex;gap:12px;margin-bottom:24px;border-bottom:1px solid var(--border);padding-bottom:12px">
+    <a href="{% url 'nearby_users' %}" class="btn btn-ghost btn-sm" style="display:flex;align-items:center;gap:6px">
+      📍 Nearby Users
+    </a>
+    <a href="{% url 'discovery' %}" class="btn btn-primary btn-sm" style="display:flex;align-items:center;gap:6px">
+      ⚙️ Discovery Settings & Encounters
+    </a>
+  </div>
+
+  <!-- Hero / Toggle -->
+  <div class="discovery-hero">
+    <div style="position:relative;z-index:1">
+      <div style="font-size:48px;margin-bottom:12px">📍</div>
+      <h1 style="font-size:26px;font-weight:800;margin-bottom:8px" class="text-gradient">Nearby Discovery</h1>
+      <p style="color:var(--text-secondary);max-width:480px;margin:0 auto 24px;font-size:14px;line-height:1.7">
+        Discover opted-in MeetUp Chat users who are nearby. Location is only shared when you enable this feature.
+        Exact coordinates are <strong>never</strong> shared.
+      </p>
+
+      <!-- Toggle -->
+      <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:20px">
+        <span style="font-size:15px;font-weight:600;color:var(--text-secondary)">
+          {% if preference.is_enabled %}🟢 Discovery is ON{% else %}⚫ Discovery is OFF{% endif %}
+        </span>
+        <div class="discovery-toggle {% if preference.is_enabled %}enabled{% endif %}"
+             id="discovery-toggle"
+             onclick="toggleDiscovery()"
+             role="switch" aria-checked="{{ preference.is_enabled|yesno:'true,false' }}"
+             tabindex="0" title="Toggle Nearby Discovery"></div>
+      </div>
+
+      {% if preference.is_enabled %}
+      <button class="btn btn-primary" id="scan-btn" onclick="startScan()">
+        🔍 Scan for Nearby Users
+      </button>
+      <p style="font-size:12px;color:var(--text-muted);margin-top:8px">
+        ⚠️ GPS accuracy varies — proximity does not prove two people physically met.
+      </p>
+      {% else %}
+      <p style="font-size:13px;color:var(--text-muted)">
+        Enable Discovery to find nearby users who also opted in.
+      </p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Privacy Notice -->
+  <div class="alert alert-info" style="font-size:13px">
+    ℹ️ <strong>Privacy First:</strong> Only opted-in users appear. Location is used only while scanning. Both users must accept before a chat is created. You can disable discovery anytime.
+  </div>
+
+  <!-- Settings Card -->
+  <div class="card" style="margin-bottom:20px">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">⚙️ Discovery Settings</h3>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:14px;font-weight:500">Detection Radius</div>
+            <div style="font-size:12px;color:var(--text-muted)">How close someone needs to be</div>
+          </div>
+          <span class="badge badge-primary">{{ preference.radius_meters }}m</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:14px;font-weight:500">Show to Others</div>
+            <div style="font-size:12px;color:var(--text-muted)">Allow others to detect you</div>
+          </div>
+          <span class="badge {% if preference.show_to_others %}badge-success{% else %}badge-danger{% endif %}">
+            {{ preference.show_to_others|yesno:"Visible,Hidden" }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Encounters -->
+  {% if encounters %}
+  <div class="card">
+    <div class="card-body">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">🤝 Recent Encounters</h3>
+      {% for encounter in encounters %}
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)">
+        <div style="font-size:24px">📍</div>
+        <div style="flex:1">
+          <div style="font-size:14px;font-weight:600">
+            Nearby encounter — ~{{ encounter.estimated_distance_meters|floatformat:0 }}m away
+          </div>
+          <div style="font-size:12px;color:var(--text-muted)">{{ encounter.created_at|timesince }} ago</div>
+          <div>
+            <span class="badge {% if encounter.status == 'both_accepted' %}badge-success{% elif encounter.status == 'declined' %}badge-danger{% else %}badge-warning{% endif %}">
+              {{ encounter.get_status_display }}
+            </span>
+          </div>
+        </div>
+        <a href="{% url 'encounter_detail' pk=encounter.pk %}" class="btn btn-secondary btn-sm">View →</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  {% if preference.is_enabled %}
+  <div class="empty-state card">
+    <div class="card-body">
+      <div class="empty-state-icon">🔍</div>
+      <div class="empty-state-title">No encounters yet</div>
+      <div class="empty-state-text">Click "Scan for Nearby Users" to find people around you</div>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+
+</div>
+
+<script>
+async function toggleDiscovery() {
+  const toggle = document.getElementById('discovery-toggle');
+  try {
+    const r = await csrfFetch('/discovery/toggle/', {method: 'POST'});
+    const data = await r.json();
+    if (data.enabled) {
+      toggle.classList.add('enabled');
+      showToast('Discovery ON', 'You can now be detected by nearby users', 'success');
+    } else {
+      toggle.classList.remove('enabled');
+      showToast('Discovery OFF', 'You are no longer visible to nearby users', 'info');
+    }
+    setTimeout(() => location.reload(), 800);
+  } catch {
+    showToast('Error', 'Could not update discovery setting', 'error');
+  }
+}
+
+async function startScan() {
+  const btn = document.getElementById('scan-btn');
+  btn.textContent = '📡 Requesting location...';
+  btn.disabled = true;
+
+  if (!navigator.geolocation) {
+    showToast('Not supported', 'Your browser does not support geolocation', 'error');
+    btn.textContent = '🔍 Scan for Nearby Users';
+    btn.disabled = false;
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      btn.textContent = '⏳ Scanning...';
+      try {
+        const r = await csrfFetch('/discovery/update-location/', {
+          method: 'POST',
+          body: JSON.stringify({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          }),
+        });
+        const data = await r.json();
+        if (data.encounters_created > 0) {
+          showToast(
+            '🎉 Nearby users found!',
+            `${data.encounters_created} new encounter(s) detected. Check your notifications!`,
+            'nearby',
+            8000
+          );
+          setTimeout(() => location.reload(), 2000);
+        } else {
+          showToast('Scan complete', 'No new nearby opted-in users found right now. Try again later.', 'info');
+        }
+      } catch {
+        showToast('Error', 'Could not complete scan', 'error');
+      }
+      btn.textContent = '🔍 Scan for Nearby Users';
+      btn.disabled = false;
+    },
+    (err) => {
+      const msgs = {
+        1: 'Location permission denied. Please allow location access in your browser.',
+        2: 'Location unavailable. Check your GPS.',
+        3: 'Location request timed out.',
+      };
+      showToast('Location error', msgs[err.code] || 'Unknown error', 'error');
+      btn.textContent = '🔍 Scan for Nearby Users';
+      btn.disabled = false;
+    },
+    {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000}
+  );
+}
+
+// Keyboard toggle
+document.getElementById('discovery-toggle')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDiscovery(); }
+});
+</script>
+{% endblock %}

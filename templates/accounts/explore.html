@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Explore Users{% endblock %}
+
+{% block content %}
+<div class="page-container-wide">
+  <div class="card" style="margin-bottom:20px">
+    <div class="card-body">
+      <h2 class="text-gradient" style="font-size:22px;font-weight:800;margin-bottom:16px">🔍 Explore People</h2>
+      <form method="get" action="{% url 'explore' %}">
+        <div style="display:flex;gap:10px">
+          <input type="text" name="q" value="{{ query }}" class="form-control"
+                 placeholder="Search by username or name..." autofocus>
+          <button type="submit" class="btn btn-primary">Search</button>
+          {% if query %}<a href="{% url 'explore' %}" class="btn btn-ghost">Clear</a>{% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if query %}
+    <p style="color:var(--text-muted);font-size:14px;margin-bottom:16px">
+      Results for "<strong style="color:var(--text-primary)">{{ query }}</strong>"
+    </p>
+  {% else %}
+    <p style="color:var(--text-muted);font-size:14px;margin-bottom:16px">
+      Discover new people to follow ✨
+    </p>
+  {% endif %}
+
+  {% if users %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
+      {% for u in users %}
+      <div class="user-card">
+        <a href="{% url 'profile' username=u.username %}">
+          <img src="{{ u.get_avatar_url }}" alt="{{ u.username }}" class="avatar avatar-md">
+        </a>
+        <div class="user-card-info">
+          <a href="{% url 'profile' username=u.username %}" class="user-card-name">{{ u.get_display_name }}</a>
+          <div class="user-card-username">@{{ u.username }}</div>
+          {% if u.bio %}
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px">{{ u.bio|truncatechars:50 }}</div>
+          {% endif %}
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">
+            {{ u.get_followers_count }} followers
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="toggleFollowBtn(this, '{{ u.username }}')">
+          {% if u.id in following_ids %}✅{% else %}➕{% endif %}
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">🔍</div>
+      <div class="empty-state-title">No users found</div>
+      <div class="empty-state-text">Try a different search term</div>
+    </div>
+  {% endif %}
+</div>
+
+<script>
+async function toggleFollowBtn(btn, username) {
+  btn.disabled = true;
+  try {
+    const r = await csrfFetch(`/accounts/profile/${username}/follow/`, {method: 'POST'});
+    const data = await r.json();
+    btn.textContent = data.action === 'followed' ? '✅' : '➕';
+    if (data.action === 'followed') showToast('Following!', `Now following @${username}`, 'success');
+  } catch {
+    showToast('Error', 'Could not update follow', 'error');
+  }
+  btn.disabled = false;
+}
+</script>
+{% endblock %}
